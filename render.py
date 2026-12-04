@@ -23,7 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFont
 
 import content as C
 
@@ -98,6 +98,18 @@ def block(d, x, y, text, font, maxw, lh, fill=INK, max_lines=None):
     return y
 
 
+def polish(img, x, y, w, h):
+    """Print-shop finish for one drawn scene: lift its colour and
+    contrast so the flat shapes read as printed illustration, then
+    frame it. Deterministic; text and chips are drawn after, so they
+    stay crisp."""
+    box = (int(x), int(y), int(x + w), int(y + h))
+    crop = img.crop(box)
+    crop = ImageEnhance.Color(crop).enhance(1.30)
+    crop = ImageEnhance.Contrast(crop).enhance(1.07)
+    img.paste(crop, box)
+
+
 def person(d, cx, by, hgt, col=INK):
     """A standing figure: head, torso, legs. by = ground line."""
     r = max(2, hgt // 6)
@@ -124,6 +136,46 @@ def source_chip(d, x, y, text):
     d.rectangle([x, y, x + swd, y + 12], fill=NAVY)
     d.text((x + 3, y + 2), text, font=cf, fill=(255, 255, 255))
     return swd
+
+
+# ------------------------------------------------------- rich scene kit
+def mix(c1, c2, t):
+    return tuple(int(a + (b - a) * t) for a, b in zip(c1, c2))
+
+
+def vgrad(d, x, y, w, h, top, bot):
+    """Vertical gradient fill, top colour easing into bottom colour."""
+    for i in range(int(h)):
+        d.line([x, y + i, x + w, y + i], fill=mix(top, bot, i / max(1, h - 1)))
+
+
+def glow(d, cx, cy, r, col):
+    """Concentric glow rings around a centre point, outermost faintest."""
+    for rr, t in ((r, 0.25), (int(r * 0.72), 0.5), (int(r * 0.45), 0.78)):
+        d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr],
+                  fill=mix((255, 244, 214), col, t))
+
+
+def skyline(d, x, gy, w, seed, col, hmax):
+    """A far silhouette band of rooftops along ground line gy."""
+    rng = seed
+    bx = x
+    while bx < x + w:
+        rng = (rng * 1103515245 + 12345) % (2 ** 31)
+        bw2 = 14 + rng % 22
+        rng = (rng * 1103515245 + 12345) % (2 ** 31)
+        bh = 6 + rng % max(4, hmax - 6)
+        d.rectangle([bx, gy - bh, bx + bw2, gy], fill=col)
+        bx += bw2 + 3
+
+
+def shade_bar(d, x, y, w, h, col):
+    """A bar with a lit top edge and a darker foot: two-tone shading."""
+    d.rectangle([x, y, x + w, y + h], fill=col)
+    d.rectangle([x, y, x + w, y + max(2, h // 6)],
+                fill=mix(col, (255, 255, 255), 0.35))
+    d.rectangle([x, y + h - max(2, h // 5), x + w, y + h],
+                fill=mix(col, (0, 0, 0), 0.22))
 
 
 # ---------------------------------------------------------------- hero art
@@ -210,67 +262,117 @@ def art_hero_mall(d, x, y, w, h):
 
 # ------------------------------------------------- support-card scenes
 def art_climate2(d, x, y, w, h):
-    d.rectangle([x, y, x + w, y + h], fill=(243, 233, 208))
-    d.ellipse([x + 13, y + 5, x + 35, y + 27], fill=(250, 180, 60))
-    for ang in range(0, 360, 45):
-        a = math.radians(ang)
-        d.line([x + 24 + 13 * math.cos(a), y + 16 + 13 * math.sin(a),
-                x + 24 + 18 * math.cos(a), y + 16 + 18 * math.sin(a)],
-               fill=(250, 180, 60), width=2)
+    # A warming world: cream sky heating to amber at the base, a big
+    # low sun, month bars climbing blue-to-red with shaded bodies,
+    # and a glass thermometer with the mercury at the top.
+    vgrad(d, x, y, w, h, (250, 240, 214), (244, 196, 128))
+    glow(d, x + 30, y + 20, 26, (250, 176, 60))
+    d.ellipse([x + 17, y + 7, x + 43, y + 33], fill=(250, 180, 60))
+    d.ellipse([x + 21, y + 11, x + 39, y + 29], fill=(252, 200, 92))
+    skyline(d, x + 4, y + h - 5, w - 76, 424242, (214, 148, 92), 15)
+    for wx0 in (x + 66, x + 128, x + 196):  # heat shimmer over the city
+        for k in range(3):
+            yy = y + 34 - k * 7
+            d.arc([wx0, yy, wx0 + 16, yy + 9], start=200, end=340,
+                  fill=(216, 110, 60), width=2)
     base = y + h - 5
+    d.line([x + 8, base, x + w - 66, base], fill=(120, 84, 50), width=2)
     heights = [0.35, 0.45, 0.55, 0.7, 0.85, 1.0]
+    cols = [(96, 140, 196), (110, 150, 190), (150, 150, 150),
+            (232, 150, 70), (228, 100, 50), RED]
     bw2 = (w - 150) / len(heights)
     for i, hf in enumerate(heights):
         bx = x + 52 + i * bw2
-        col = RED if i == len(heights) - 1 else (90, 130, 190)
-        d.rectangle([bx, base - hf * (h - 12), bx + bw2 - 5, base],
-                    fill=col)
+        shade_bar(d, bx, base - hf * (h - 12), bw2 - 5, hf * (h - 12),
+                  cols[i])
+    d.line([x + 52, base - 0.35 * (h - 12) - 4, x + 52 + 5 * bw2,
+            base - (h - 12) - 4], fill=DARKRED, width=2)  # trend line
     tx = x + w - 52
     d.rounded_rectangle([tx, y + 3, tx + 12, y + h - 13], radius=6,
-                        outline=INK, width=2)
+                        fill=(252, 250, 244), outline=INK, width=2)
     d.rectangle([tx + 3, y + 6, tx + 9, y + h - 15], fill=RED)
+    d.rectangle([tx + 3, y + 6, tx + 5, y + h - 15],
+                fill=mix(RED, (255, 255, 255), 0.4))
     d.ellipse([tx - 4, y + h - 20, tx + 16, y + h - 1], fill=RED)
+    d.ellipse([tx, y + h - 16, tx + 6, y + h - 6],
+              fill=mix(RED, (255, 255, 255), 0.45))
 
 
 def art_parliament2(d, x, y, w, h):
-    d.rectangle([x, y, x + w, y + h], fill=SKY)
+    # The parliament house at morning: a graded sky, the dome shaded
+    # in two tones over a colonnade, and below it the chamber's seat
+    # arc drawn as dotted rows in party colours.
+    vgrad(d, x, y, w, h, (168, 198, 232), (226, 234, 244))
+    glow(d, x + w - 42, y + 14, 20, (250, 196, 92))
+    d.ellipse([x + w - 52, y + 4, x + w - 32, y + 24], fill=(250, 200, 88))
     cx = x + w // 2
     base = y + h - 4
-    d.rectangle([x + 58, base - 4, x + w - 58, base], fill=NAVY)
-    for i in range(7):
-        px = x + 78 + i * ((w - 156) // 6)
-        d.rectangle([px, base - 20, px + 8, base - 4],
+    d.rectangle([x + 22, base - 3, x + w - 22, base], fill=(28, 44, 74))
+    for i in range(11):
+        px = x + 38 + i * ((w - 84) // 10)
+        d.rectangle([px, base - 24, px + 8, base - 3],
                     fill=(250, 248, 240))
-    d.rectangle([x + 66, base - 24, x + w - 66, base - 20], fill=NAVY)
-    d.pieslice([cx - 36, base - 46, cx + 36, base - 2], start=180, end=360,
+        d.rectangle([px, base - 24, px + 2, base - 3],
+                    fill=(206, 200, 182))
+    d.rectangle([x + 28, base - 28, x + w - 28, base - 24], fill=NAVY)
+    d.pieslice([cx - 46, base - 56, cx + 46, base - 6], start=180, end=360,
                fill=NAVY)
-    d.line([cx, base - 44, cx, base - 52], fill=INK, width=2)
+    d.pieslice([cx - 46, base - 56, cx + 4, base - 6], start=180, end=270,
+               fill=mix(NAVY, (255, 255, 255), 0.22))
+    d.rectangle([cx - 46, base - 10, cx + 46, base - 6], fill=NAVY)
+    d.line([cx, base - 54, cx, base - 64], fill=INK, width=2)
     for j, col in enumerate(((240, 150, 60), (252, 252, 250),
                              (60, 150, 80))):
-        d.rectangle([cx + 1, base - 52 + j * 3, cx + 15,
-                     base - 49 + j * 3], fill=col)
+        d.rectangle([cx + 1, base - 64 + j * 3, cx + 14,
+                     base - 61 + j * 3], fill=col)
+    for s in range(3):  # broad steps up to the colonnade
+        d.rectangle([x + 34 + s * 10, base - 3 + s * 0, x + w - 34 - s * 10,
+                     base - 2], fill=(120, 128, 148))
+    person(d, cx - 52, base - 3, 13, col=(24, 34, 56))
+    person(d, cx + 47, base - 3, 13, col=(24, 34, 56))
+    for lx in (x + 30, x + w - 34):  # lamp posts flanking the steps
+        d.line([lx, base - 3, lx, base - 17], fill=(24, 34, 56), width=2)
+        d.ellipse([lx - 2, base - 21, lx + 2, base - 17],
+                  fill=(250, 214, 120))
 
 
 def art_flood2(d, x, y, w, h):
-    d.rectangle([x, y, x + w, y + h], fill=(198, 210, 224))
+    # A flooded Himalayan valley: storm sky in graded slate, three
+    # ridges of mountains with snow on the far peaks, houses standing
+    # in graded floodwater, rain over everything.
+    vgrad(d, x, y, w, h * 0.62, (148, 166, 190), (196, 208, 222))
     d.polygon([(x, y + h * 0.6), (x + w * 0.3, y + 2), (x + w * 0.58,
-              y + h * 0.6)], fill=(110, 125, 145))
+              y + h * 0.6)], fill=(128, 142, 162))
+    d.polygon([(x + w * 0.18, y + h * 0.28), (x + w * 0.3, y + 2),
+               (x + w * 0.42, y + h * 0.28)], fill=(240, 244, 248))
     d.polygon([(x + w * 0.45, y + h * 0.6), (x + w * 0.75, y + 5),
-               (x + w, y + h * 0.6)], fill=(90, 105, 128))
+               (x + w, y + h * 0.6)], fill=(104, 118, 140))
+    d.polygon([(x + w * 0.64, y + h * 0.26), (x + w * 0.75, y + 5),
+               (x + w * 0.86, y + h * 0.26)], fill=(240, 244, 248))
+    d.polygon([(x, y + h * 0.62), (x + w * 0.22, y + h * 0.34),
+               (x + w * 0.5, y + h * 0.62)], fill=(84, 98, 120))
+    d.polygon([(x + w * 0.55, y + h * 0.62), (x + w * 0.8, y + h * 0.36),
+               (x + w, y + h * 0.62)], fill=(74, 88, 110))
     for hx in (x + 34, x + 138, x + 238):
         if hx + 38 > x + w:
             continue
         d.rectangle([hx, y + h - 24, hx + 34, y + h - 8],
-                    fill=(238, 228, 200))
+                    fill=(240, 230, 202))
+        d.rectangle([hx, y + h - 24, hx + 5, y + h - 8],
+                    fill=(206, 192, 158))
         d.polygon([(hx - 4, y + h - 24), (hx + 17, y + h - 36),
-                   (hx + 38, y + h - 24)], fill=(150, 60, 50))
+                   (hx + 38, y + h - 24)], fill=(158, 62, 50))
+        d.polygon([(hx - 4, y + h - 24), (hx + 17, y + h - 36),
+                   (hx + 17, y + h - 24)], fill=(178, 78, 60))
         d.rectangle([hx + 13, y + h - 18, hx + 21, y + h - 8], fill=NAVY)
-    d.rectangle([x, y + h * 0.58, x + w, y + h], fill=(70, 120, 190))
-    for wy in (0.72, 0.86):
+    vgrad(d, x, y + h * 0.58, w, h * 0.42, (86, 138, 200), (44, 92, 158))
+    for wy in (0.7, 0.84):
         d.line([x + 8, y + h * wy, x + w - 8, y + h * wy],
-               fill=(170, 205, 235), width=2)
+               fill=(178, 212, 240), width=2)
+        d.line([x + 30, y + h * wy + 3, x + w - 40, y + h * wy + 3],
+               fill=(140, 182, 224), width=1)
     for rx in range(16, int(w), 34):  # rain
-        d.line([x + rx, y + 2, x + rx - 4, y + 10], fill=(150, 175, 205),
+        d.line([x + rx, y + 2, x + rx - 4, y + 10], fill=(160, 182, 208),
                width=1)
 
 
@@ -301,71 +403,85 @@ SUPPORT_ART = {"climate": art_climate2, "parliament": art_parliament2,
 
 
 def art_mall3(d, x, y, w, h):
-    # Compact hero-width version of the mall scene: the Oasis centre,
-    # its roof burst open, smoke, a fire engine and an ambulance.
-    d.rectangle([x, y, x + w, y + h], fill=SKY)
-    for bx0, bw0 in ((2, 30), (w - 40, 28)):  # distant blocks
-        d.rectangle([x + bx0, y + 30, x + bx0 + bw0, y + h - 10],
-                    fill=(172, 192, 216))
-        for r in range(3):
-            for i in range(2):
-                d.rectangle([x + bx0 + 5 + i * 11, y + 36 + r * 10,
-                             x + bx0 + 11 + i * 11, y + 42 + r * 10],
-                            fill=(210, 224, 240))
+    # The Oasis mall at dusk: a deep-blue sky burning orange at the
+    # horizon, the centre lit warm from inside, its roof burst open
+    # with a layered fireball and a rising smoke column, a fire engine
+    # and an ambulance on the dark street below.
+    vgrad(d, x, y, w, h, (38, 54, 92), (216, 116, 62))
     gy = y + h - 10  # ground line
-    d.rectangle([x, gy, x + w, y + h], fill=(118, 118, 124))
+    skyline(d, x + 2, gy, w - 4, 1234567, (52, 64, 96), 26)
+    skyline(d, x + 2, gy, w - 4, 7654321, (34, 44, 70), 16)
+    d.rectangle([x, gy, x + w, y + h], fill=(44, 44, 54))
+    d.line([x, gy, x + w, gy], fill=(24, 24, 32), width=2)
     bx, bw2 = x + 58, 196
     top = y + 16
-    d.rectangle([bx, top + 8, bx + bw2, gy], fill=(250, 248, 240),
-                outline=NAVY, width=2)
+    d.rectangle([bx, top + 8, bx + bw2, gy], fill=(238, 230, 214),
+                outline=(16, 24, 44), width=2)
+    d.rectangle([bx, top + 8, bx + bw2, top + 13], fill=(196, 186, 164))
     for r in range(2):
         for i in range(6):
             wx = bx + 9 + i * 31
-            col = (96, 96, 102) if (r == 0 and i in (4, 5)) else \
-                (165, 195, 225)
+            if r == 0 and i in (4, 5):
+                col = (40, 40, 48)  # blown-out dark glass
+            else:
+                col = (250, 196, 92) if (i + r) % 2 else (244, 170, 74)
             d.rectangle([wx, top + 14 + r * 13, wx + 18,
                          top + 23 + r * 13], fill=col)
-    for i in range(4):  # ground-floor storefronts
+    for i in range(4):  # ground-floor storefronts, lit
         wx = bx + 8 + i * 47
-        d.rectangle([wx, top + 42, wx + 38, gy - 1], fill=(150, 185, 220),
-                    outline=NAVY, width=1)
-    d.rectangle([bx - 4, top - 5, bx + bw2 + 4, top], fill=NAVY)  # roof
-    d.rectangle([bx, top, bx + bw2, top + 8], fill=(238, 236, 228),
-                outline=NAVY, width=1)
+        d.rectangle([wx, top + 42, wx + 38, gy - 1], fill=(250, 205, 110),
+                    outline=(16, 24, 44), width=1)
+        d.rectangle([wx, top + 42, wx + 38, top + 46], fill=(214, 164, 84))
+    d.rectangle([bx - 4, top - 5, bx + bw2 + 4, top], fill=(16, 24, 44))
+    d.rectangle([bx, top, bx + bw2, top + 8], fill=(250, 244, 228),
+                outline=(16, 24, 44), width=1)
     ex, ey = bx + 150, top  # the burst on the roof
+    glow(d, ex, ey, 30, (240, 120, 40))
     jit = (0.9, 1.15, 0.8, 1.25, 0.95, 1.1, 0.85, 1.2, 0.9, 1.05, 0.8,
            1.15)
-    for R, col in ((15, (232, 90, 30)), (10, (246, 132, 34)),
-                   (5, (255, 216, 120))):
+    for R, col in ((19, (214, 62, 22)), (13, (240, 116, 30)),
+                   (7, (255, 205, 105))):
         pts = []
         for k in range(24):
             ang = math.radians(k * 15)
             rr = R * jit[k // 2] if k % 2 == 0 else R * 0.45
             pts.append((ex + rr * math.cos(ang), ey + rr * math.sin(ang)))
         d.polygon(pts, fill=col)
-    for sx, sy, sr in ((ex + 11, ey - 5, 5), (ex + 21, ey - 9, 6),
-                       (ex + 33, ey - 12, 7)):
+    for sx, sy, sr, col in ((ex + 12, ey - 7, 6, (96, 96, 106)),
+                            (ex + 24, ey - 12, 8, (80, 80, 92)),
+                            (ex + 38, ey - 16, 10, (64, 64, 78)),
+                            (ex + 54, ey - 19, 12, (52, 54, 68))):
         d.ellipse([sx - sr, sy - sr * 0.65, sx + sr, sy + sr * 0.65],
-                  fill=(148, 148, 154))
-    mx, my = x + w - 8, y + 2  # the missile streak
-    d.line([mx, my, ex + 10, ey - 6], fill=RED, width=3)
-    d.polygon([(mx, my), (mx - 11, my + 3), (mx - 3, my + 9)], fill=INK)
+                  fill=col)
+        d.ellipse([sx - sr * 0.55, sy - sr * 0.4, sx + sr * 0.3,
+                   sy + sr * 0.2], fill=mix(col, (255, 255, 255), 0.18))
+    mx, my = x + w - 8, y + 2  # the missile, with a dotted smoke trail
+    for t in range(7):
+        px = mx - t * 13
+        py = my + t * 1.6
+        d.ellipse([px - 2, py - 2, px + 2, py + 2], fill=(226, 200, 180))
+    d.line([mx - 84, my + 11, ex + 12, ey - 7], fill=(250, 90, 60),
+           width=3)
+    d.polygon([(mx, my), (mx - 11, my + 3), (mx - 3, my + 9)],
+              fill=(16, 24, 44))
     fx0, fy = x + 6, gy  # fire engine, bottom left
+    d.ellipse([fx0 - 2, fy - 2, fx0 + 44, fy + 2], fill=(24, 24, 30))
     d.rectangle([fx0, fy - 10, fx0 + 30, fy - 2], fill=RED)
     d.polygon([(fx0 + 30, fy - 8), (fx0 + 40, fy - 8), (fx0 + 40, fy - 2),
                (fx0 + 30, fy - 2)], fill=DARKRED)
     d.rectangle([fx0 + 3, fy - 6, fx0 + 27, fy - 4], fill=(255, 255, 255))
     for wx in (fx0 + 7, fx0 + 33):
-        d.ellipse([wx - 3, fy - 3, wx + 3, fy + 1], fill=INK)
+        d.ellipse([wx - 3, fy - 3, wx + 3, fy + 1], fill=(10, 10, 14))
     ax0 = x + w - 52  # ambulance, bottom right
+    d.ellipse([ax0 - 2, fy - 2, ax0 + 40, fy + 2], fill=(24, 24, 30))
     d.rectangle([ax0, fy - 11, ax0 + 36, fy - 2], fill=(252, 252, 250),
                 outline=GRAY, width=1)
     d.rectangle([ax0 + 14, fy - 9, ax0 + 17, fy - 4], fill=RED)
     d.rectangle([ax0 + 11, fy - 7.5, ax0 + 20, fy - 5.5], fill=RED)
     for wx in (ax0 + 7, ax0 + 29):
-        d.ellipse([wx - 3, fy - 3, wx + 3, fy + 1], fill=INK)
-    person(d, bx + 22, gy, 15)
-    person(d, bx + 168, gy, 15)
+        d.ellipse([wx - 3, fy - 3, wx + 3, fy + 1], fill=(10, 10, 14))
+    person(d, bx + 22, gy, 15, col=(14, 18, 30))
+    person(d, bx + 168, gy, 15, col=(14, 18, 30))
 
 
 HERO_ART = {"mall": art_mall3, "climate": art_climate2,
@@ -374,7 +490,10 @@ HERO_ART = {"mall": art_mall3, "climate": art_climate2,
 
 # ------------------------------------------------- grid scene bands
 def _scene_bg(d, x, y, w, h, col):
-    d.rectangle([x, y, x + w, y + h], fill=col)
+    # Every grid scene sits on a graded ground now: lit at the top,
+    # deeper at the foot, instead of one flat fill.
+    vgrad(d, x, y, w, h, mix(col, (255, 255, 255), 0.16),
+          mix(col, (0, 0, 0), 0.14))
 
 
 def sc_jobless(d, x, y, w, h):
@@ -397,6 +516,10 @@ def sc_jobless(d, x, y, w, h):
 
 def sc_tents2(d, x, y, w, h):
     _scene_bg(d, x, y, w, h, (205, 218, 235))
+    d.polygon([(x, y + h - 8), (x + w * 0.3, y + 1), (x + w * 0.62,
+               y + h - 8)], fill=(168, 182, 200))
+    d.polygon([(x + w * 0.52, y + h - 8), (x + w * 0.8, y + 3),
+               (x + w, y + h - 8)], fill=(148, 164, 186))
     for rx in range(10, int(w), 26):
         d.line([x + rx, y + 1, x + rx - 3, y + 8], fill=(150, 175, 205),
                width=1)
@@ -475,6 +598,14 @@ def sc_sensex(d, x, y, w, h):
                     outline=GRAY, width=1)
     d.rectangle([x + 10, y + h - 7, x + 94, y + h - 3], fill=NAVY)
     d.rectangle([x + 116, y + 4, x + w - 8, y + h - 5], fill=(28, 38, 58))
+    for ci, (ct, cb, ccol) in enumerate(((12, 20, (90, 200, 120)),
+                                         (10, 19, (90, 200, 120)),
+                                         (16, 24, (255, 90, 80)),
+                                         (20, 30, (255, 90, 80)))):
+        cx0 = x + 126 + ci * 22
+        d.line([cx0 + 4, y + ct - 4, cx0 + 4, y + cb + 4],
+               fill=ccol, width=1)
+        d.rectangle([cx0, y + ct, cx0 + 8, y + cb], fill=ccol)
     pts = [(x + 124, y + 10), (x + 152, y + 14), (x + 172, y + 12),
            (x + 196, y + 22), (x + w - 16, y + h - 11)]
     d.line(pts, fill=(255, 90, 80), width=2, joint="curve")
@@ -689,7 +820,7 @@ def main():
     d.text((W / 2, 99), C.DECK, font=f, fill=DARKRED, anchor="ma")
 
     # six-number strip, each number superscripted with its card number
-    y0, y1 = 116, 166
+    y0, y1 = 116, 170
     bw = (W - 2 * M - 5 * 6) / 6
     for i, (num, label, card_no) in enumerate(C.STRIP):
         x = M + i * (bw + 6)
@@ -698,11 +829,11 @@ def main():
         d.text((x + 8, y0 + 4), num, font=fn, fill=RED)
         d.text((x + 10 + tw(d, num, fn), y0 + 3), str(card_no),
                font=F(SANS_B, 11), fill=NAVY)
-        block(d, x + 8, y0 + 32, label, F(SANS_B, 10), bw - 14, 10.5,
+        block(d, x + 8, y0 + 33, label, F(SANS_B, 9.5), bw - 14, 10,
               fill=INK, max_lines=2)
 
     # the day in UTC: one line, six verified slots, ascending
-    y0, y1 = 172, 192
+    y0, y1 = 176, 196
     d.rectangle([M, y0, W - M, y1], fill=LIGHT)
     d.text((M + 8, y0 + 4), "THE DAY IN UTC", font=F(SANS_B, 10), fill=RED)
     x = M + 122
@@ -718,7 +849,7 @@ def main():
     # Sabha) -- scene, kicker, big bold-sans headline, a data band,
     # then the body. Kyiv's band is the navy casualty bar; the other
     # two carry a light band with their key figures spelled out.
-    y0, hh = 198, 208
+    y0, hh = 198, 210
     hw = (W - 2 * M - 2 * 6) / 3
     for i, c in enumerate(C.CARDS[0:3]):
         x = M + i * (hw + 6)
@@ -726,57 +857,63 @@ def main():
                     width=1)
         if i == 0:
             d.rectangle([x, y0, x + hw, y0 + 5], fill=RED)
-        HERO_ART[c["art"]](d, x + 5, y0 + 5, hw - 10, 78)
+        HERO_ART[c["art"]](d, x + 5, y0 + 5, hw - 10, 80)
+        polish(img, x + 5, y0 + 5, hw - 10, 80)
+        d.rectangle([x + 5, y0 + 5, x + hw - 6, y0 + 84], outline=INK,
+                    width=1)
         if c["n"] != 1:  # Kyiv's banner lives in its navy band below
             banner_chip(d, x + hw - 6, y0 + 7, c["banner"])
-        source_chip(d, x + 5, y0 + 71, c["source"])
+        source_chip(d, x + 5, y0 + 73, c["source"])
         kick = f"{c['n']} \u00b7 {c['kicker']} \u2014 {c['field'].upper()}"
-        d.text((x + 7, y0 + 90), kick, font=F(SANS_B, 10.5), fill=RED)
-        block(d, x + 7, y0 + 102, c["headline"],
+        d.text((x + 7, y0 + 92), kick, font=F(SANS_B, 10.5), fill=RED)
+        block(d, x + 7, y0 + 104, c["headline"],
               fit(d, c["headline"], SANS_B, 22, hw - 14), hw - 14, 23,
               max_lines=2)
         if c["n"] == 1:
-            d.rectangle([x + 7, y0 + 152, x + hw - 7, y0 + 173], fill=NAVY)
-            d.text((x + 14, y0 + 156), c["banner"], font=F(SANS_B, 14),
+            d.rectangle([x + 7, y0 + 154, x + hw - 7, y0 + 175], fill=NAVY)
+            d.text((x + 14, y0 + 158), c["banner"], font=F(SANS_B, 14),
                    fill=(255, 255, 255))
-            d.text((x + hw - 14, y0 + 156), "26 INJURED",
+            d.text((x + hw - 14, y0 + 158), "26 INJURED",
                    font=F(SANS_B, 14), fill=(255, 255, 255),
                    anchor="ra")
             bf = fit(d, c["body"], SANS, 10.5, hw - 14)
-            d.text((x + 7, y0 + 178), c["body"], font=bf, fill=INK)
-            d.text((x + 7, y0 + 192), "WHY IT MATTERS: " + c["why"],
+            d.text((x + 7, y0 + 180), c["body"], font=bf, fill=INK)
+            d.text((x + 7, y0 + 194), "WHY IT MATTERS: " + c["why"],
                    font=F(SANS_B, 9.5), fill=DARKRED)
         else:
-            d.rectangle([x + 7, y0 + 152, x + hw - 7, y0 + 173], fill=LIGHT)
+            d.rectangle([x + 7, y0 + 154, x + hw - 7, y0 + 175], fill=LIGHT)
             bf2 = fit(d, c["band"], SANS_B, 11.5, hw - 24)
-            d.text((x + hw / 2, y0 + 156), c["band"], font=bf2, fill=INK,
+            d.text((x + hw / 2, y0 + 158), c["band"], font=bf2, fill=INK,
                    anchor="ma")
-            block(d, x + 7, y0 + 178, c["body"], F(SANS, 10.5), hw - 14,
+            block(d, x + 7, y0 + 180, c["body"], F(SANS, 10.5), hw - 14,
                   12, max_lines=2)
 
-    # grid cards: 4 across, 3 rows, scene-led
-    y0 = 412
-    gw = (W - 2 * M - 3 * 6) / 4
+    # grid cards: 3 across, 3 rows, scene-led (v8: fewer, bigger)
+    y0 = 414
+    gw = (W - 2 * M - 2 * 8) / 3
     gh = 122
-    for i, c in enumerate(C.CARDS[3:15]):
-        row, col = divmod(i, 4)
-        x = M + col * (gw + 6)
+    for i, c in enumerate(C.CARDS[3:12]):
+        row, col = divmod(i, 3)
+        x = M + col * (gw + 8)
         y = y0 + row * (gh + 6)
         d.rectangle([x, y, x + gw, y + gh], fill=CARD_BG, outline=INK,
                     width=1)
-        GRID_SCENE[c["art"]](d, x + 4, y + 3, gw - 8, 42)
-        banner_chip(d, x + gw - 6, y + 5, c["banner"])
-        source_chip(d, x + 4, y + 30, c["source"])
+        GRID_SCENE[c["art"]](d, x + 5, y + 4, gw - 10, 50)
+        polish(img, x + 5, y + 4, gw - 10, 50)
+        d.rectangle([x + 5, y + 4, x + gw - 6, y + 53], outline=INK,
+                    width=1)
+        banner_chip(d, x + gw - 6, y + 6, c["banner"])
+        source_chip(d, x + 5, y + 40, c["source"])
         kick = f"{c['n']} \u00b7 {c['kicker']} \u2014 {c['field'].upper()}"
-        d.text((x + 6, y + 50), kick, font=F(SANS_B, 10), fill=RED)
-        block(d, x + 6, y + 61, c["headline"],
-              fit(d, c["headline"], SANS_B, 17, gw - 12), gw - 12, 18,
+        d.text((x + 6, y + 60), kick, font=F(SANS_B, 10.5), fill=RED)
+        block(d, x + 6, y + 71, c["headline"],
+              fit(d, c["headline"], SANS_B, 19, gw - 12), gw - 12, 19,
               max_lines=2)
         bf = fit(d, c["body"], SANS, 10, gw - 12, min_size=9)
-        d.text((x + 6, y + 102), c["body"], font=bf, fill=INK)
+        d.text((x + 6, y + 110), c["body"], font=bf, fill=INK)
 
     # ALSO: seventeen numbered lines at the winning pages' type size
-    y0 = 796
+    y0 = 798
     d.text((M, y0), "ALSO TODAY", font=F(SERIF_B, 13), fill=INK)
     note = ("OFFICIAL = primary document \u00b7 CONFIRMED = two or more "
             "wires \u00b7 REPORTED = one wire \u00b7 CLAIM = unverified")
@@ -799,28 +936,28 @@ def main():
                      min_size=9.5)
             d.text((x + 140, yy), brief, font=bf, fill=INK)
             d.text((x + colw2 - sw2, yy + 1), src, font=src_f, fill=GRAY)
-            yy += 12.6
+            yy += 12.4
 
     # DATE CHECK box: title flows into the fragment lines, NOT YET last
-    y0 = 940
-    d.rectangle([M, y0, W - M, y0 + 50], outline=RED, width=2)
+    y0 = 948
+    d.rectangle([M, y0, W - M, y0 + 46], outline=RED, width=2)
     title = "DATE CHECK \u2014 LEFT OUT, NOT 3 DECEMBER: "
     tf = F(SANS_B, 10.5)
-    d.text((M + 8, y0 + 5), title, font=tf, fill=RED)
+    d.text((M + 8, y0 + 4), title, font=tf, fill=RED)
     frag = " \u00b7 ".join(C.DATE_CHECK)
     fx = M + 8 + tw(d, title, tf)
     ff = F(SANS, 10.5)
     first_w = W - M - 8 - fx
     head = wrap(d, frag, ff, first_w)
     if head:
-        d.text((fx, y0 + 5), head[0], font=ff, fill=INK)
+        d.text((fx, y0 + 4), head[0], font=ff, fill=INK)
         rest = frag[len(head[0]):].lstrip(" \u00b7")
-        yy = y0 + 5 + 11.5
+        yy = y0 + 4 + 11
         for ln in wrap(d, rest, ff, W - 2 * M - 16)[:2]:
             d.text((M + 8, yy), ln, font=ff, fill=INK)
-            yy += 11.5
+            yy += 11
     nf2 = fit(d, C.NOT_YET_LINE, SANS_B, 10, W - 2 * M - 16)
-    d.text((M + 8, y0 + 39), C.NOT_YET_LINE, font=nf2, fill=NAVY)
+    d.text((M + 8, y0 + 35), C.NOT_YET_LINE, font=nf2, fill=NAVY)
 
     # footer: the page's date rule, one line
     f = fit(d, C.DATE_RULE, SERIF_I, 9.5, W - 2 * M)
