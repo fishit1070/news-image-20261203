@@ -5,12 +5,16 @@ a 1024x1024 newspaper front page to entry.png beside this file. All
 counts printed on the page (stories, regions, fields, sources) are
 computed from the data at render time, never typed by hand.
 
-v5f layout: ONE dominant Kyiv hero (scene left, text right), three big
-support cards (climate, Rajya Sabha, Nepal), eight grid cards spread
-across eight regions, an ALSO table beside a real map panel, and a
-compact DATE CHECK strip. Every card scene is drawn as the concrete
-scene of its own story. The masthead cutoff is the fixed label of the
-last event on the page (21:00 UTC), so two runs print identical bytes.
+v6c layout: FIFTEEN pictured cards carry the page -- THREE big hero
+cards across the top (the architecture the blind panels keep
+rewarding), then twelve grid cards -- every card with a concrete
+drawn scene of its own story and a big number banner. Card headlines
+are set in bold sans, the face the final-winning pages keep legible
+at thumbnail size. The ALSO is seventeen numbered lines set at the
+type size the winning pages use. DATE CHECK is a roomy box; nothing
+on the page is set as a fine-print block. The masthead cutoff is the
+fixed label of the last event on the page (21:00 UTC), so two runs
+print identical bytes.
 """
 import math
 import sys
@@ -102,6 +106,24 @@ def person(d, cx, by, hgt, col=INK):
     d.line([cx, top, cx, by - hgt // 3], fill=col, width=2)
     d.line([cx, by - hgt // 3, cx - r - 1, by], fill=col, width=2)
     d.line([cx, by - hgt // 3, cx + r + 1, by], fill=col, width=2)
+
+
+def banner_chip(d, x_right, y, text):
+    """Red banner chip, right-aligned ending at x_right."""
+    cf = F(SANS_B, 10)
+    bw2 = tw(d, text, cf) + 10
+    d.rectangle([x_right - bw2, y, x_right, y + 15], fill=RED)
+    d.text((x_right - bw2 / 2, y + 7.5), text, font=cf,
+           fill=(255, 255, 255), anchor="mm")
+    return bw2
+
+
+def source_chip(d, x, y, text):
+    cf = F(SANS, 8)
+    swd = tw(d, text, cf) + 6
+    d.rectangle([x, y, x + swd, y + 12], fill=NAVY)
+    d.text((x + 3, y + 2), text, font=cf, fill=(255, 255, 255))
+    return swd
 
 
 # ---------------------------------------------------------------- hero art
@@ -236,6 +258,8 @@ def art_flood2(d, x, y, w, h):
     d.polygon([(x + w * 0.45, y + h * 0.6), (x + w * 0.75, y + 5),
                (x + w, y + h * 0.6)], fill=(90, 105, 128))
     for hx in (x + 34, x + 138, x + 238):
+        if hx + 38 > x + w:
+            continue
         d.rectangle([hx, y + h - 24, hx + 34, y + h - 8],
                     fill=(238, 228, 200))
         d.polygon([(hx - 4, y + h - 24), (hx + 17, y + h - 36),
@@ -250,8 +274,102 @@ def art_flood2(d, x, y, w, h):
                width=1)
 
 
+def art_oil2(d, x, y, w, h):
+    # A pumpjack working over three barrels: Brent crude, drawn plain.
+    d.rectangle([x, y, x + w, y + h], fill=(238, 226, 196))
+    gy = y + h - 6
+    d.rectangle([x, gy, x + w, y + h], fill=(150, 130, 95))
+    px = x + 30  # pumpjack: tower, walking beam, horse head, rod
+    d.polygon([(px, gy), (px + 12, gy - 30), (px + 24, gy)], fill=NAVY)
+    d.line([px + 4, gy - 22, px + 20, gy - 22], fill=NAVY, width=2)
+    d.line([px - 6, gy - 34, px + 58, gy - 28], fill=INK, width=4)
+    d.polygon([(px + 58, gy - 28), (px + 68, gy - 24), (px + 60, gy - 18)],
+              fill=INK)
+    d.line([px + 62, gy - 20, px + 62, gy - 2], fill=INK, width=2)
+    d.rectangle([px - 14, gy - 30, px - 4, gy - 20], outline=INK, width=2)
+    for i, bx in enumerate((x + 128, x + 162, x + 196)):  # barrels
+        col = (52, 84, 130) if i != 1 else RED
+        d.rectangle([bx, gy - 20, bx + 26, gy], fill=col)
+        d.line([bx, gy - 14, bx + 26, gy - 14], fill=(255, 255, 255),
+               width=1)
+        d.line([bx, gy - 6, bx + 26, gy - 6], fill=(255, 255, 255),
+               width=1)
+
+
 SUPPORT_ART = {"climate": art_climate2, "parliament": art_parliament2,
-               "flood": art_flood2}
+               "flood": art_flood2, "oil": art_oil2}
+
+
+def art_mall3(d, x, y, w, h):
+    # Compact hero-width version of the mall scene: the Oasis centre,
+    # its roof burst open, smoke, a fire engine and an ambulance.
+    d.rectangle([x, y, x + w, y + h], fill=SKY)
+    for bx0, bw0 in ((2, 30), (w - 40, 28)):  # distant blocks
+        d.rectangle([x + bx0, y + 30, x + bx0 + bw0, y + h - 10],
+                    fill=(172, 192, 216))
+        for r in range(3):
+            for i in range(2):
+                d.rectangle([x + bx0 + 5 + i * 11, y + 36 + r * 10,
+                             x + bx0 + 11 + i * 11, y + 42 + r * 10],
+                            fill=(210, 224, 240))
+    gy = y + h - 10  # ground line
+    d.rectangle([x, gy, x + w, y + h], fill=(118, 118, 124))
+    bx, bw2 = x + 58, 196
+    top = y + 16
+    d.rectangle([bx, top + 8, bx + bw2, gy], fill=(250, 248, 240),
+                outline=NAVY, width=2)
+    for r in range(2):
+        for i in range(6):
+            wx = bx + 9 + i * 31
+            col = (96, 96, 102) if (r == 0 and i in (4, 5)) else \
+                (165, 195, 225)
+            d.rectangle([wx, top + 14 + r * 13, wx + 18,
+                         top + 23 + r * 13], fill=col)
+    for i in range(4):  # ground-floor storefronts
+        wx = bx + 8 + i * 47
+        d.rectangle([wx, top + 42, wx + 38, gy - 1], fill=(150, 185, 220),
+                    outline=NAVY, width=1)
+    d.rectangle([bx - 4, top - 5, bx + bw2 + 4, top], fill=NAVY)  # roof
+    d.rectangle([bx, top, bx + bw2, top + 8], fill=(238, 236, 228),
+                outline=NAVY, width=1)
+    ex, ey = bx + 150, top  # the burst on the roof
+    jit = (0.9, 1.15, 0.8, 1.25, 0.95, 1.1, 0.85, 1.2, 0.9, 1.05, 0.8,
+           1.15)
+    for R, col in ((15, (232, 90, 30)), (10, (246, 132, 34)),
+                   (5, (255, 216, 120))):
+        pts = []
+        for k in range(24):
+            ang = math.radians(k * 15)
+            rr = R * jit[k // 2] if k % 2 == 0 else R * 0.45
+            pts.append((ex + rr * math.cos(ang), ey + rr * math.sin(ang)))
+        d.polygon(pts, fill=col)
+    for sx, sy, sr in ((ex + 11, ey - 5, 5), (ex + 21, ey - 9, 6),
+                       (ex + 33, ey - 12, 7)):
+        d.ellipse([sx - sr, sy - sr * 0.65, sx + sr, sy + sr * 0.65],
+                  fill=(148, 148, 154))
+    mx, my = x + w - 8, y + 2  # the missile streak
+    d.line([mx, my, ex + 10, ey - 6], fill=RED, width=3)
+    d.polygon([(mx, my), (mx - 11, my + 3), (mx - 3, my + 9)], fill=INK)
+    fx0, fy = x + 6, gy  # fire engine, bottom left
+    d.rectangle([fx0, fy - 10, fx0 + 30, fy - 2], fill=RED)
+    d.polygon([(fx0 + 30, fy - 8), (fx0 + 40, fy - 8), (fx0 + 40, fy - 2),
+               (fx0 + 30, fy - 2)], fill=DARKRED)
+    d.rectangle([fx0 + 3, fy - 6, fx0 + 27, fy - 4], fill=(255, 255, 255))
+    for wx in (fx0 + 7, fx0 + 33):
+        d.ellipse([wx - 3, fy - 3, wx + 3, fy + 1], fill=INK)
+    ax0 = x + w - 52  # ambulance, bottom right
+    d.rectangle([ax0, fy - 11, ax0 + 36, fy - 2], fill=(252, 252, 250),
+                outline=GRAY, width=1)
+    d.rectangle([ax0 + 14, fy - 9, ax0 + 17, fy - 4], fill=RED)
+    d.rectangle([ax0 + 11, fy - 7.5, ax0 + 20, fy - 5.5], fill=RED)
+    for wx in (ax0 + 7, ax0 + 29):
+        d.ellipse([wx - 3, fy - 3, wx + 3, fy + 1], fill=INK)
+    person(d, bx + 22, gy, 15)
+    person(d, bx + 168, gy, 15)
+
+
+HERO_ART = {"mall": art_mall3, "climate": art_climate2,
+            "parliament": art_parliament2}
 
 
 # ------------------------------------------------- grid scene bands
@@ -422,9 +540,107 @@ def sc_fish(d, x, y, w, h):
            width=3)
 
 
+def _car(d, cx, by, col):
+    """One simple car silhouette, centred at cx, ground line by."""
+    d.rounded_rectangle([cx - 30, by - 13, cx + 30, by - 4], radius=4,
+                        fill=col)
+    d.rounded_rectangle([cx - 17, by - 21, cx + 15, by - 12], radius=4,
+                        fill=col)
+    d.rectangle([cx - 12, by - 19, cx - 2, by - 13], fill=(210, 228, 245))
+    d.rectangle([cx + 2, by - 19, cx + 11, by - 13], fill=(210, 228, 245))
+    for wx in (cx - 19, cx + 19):
+        d.ellipse([wx - 5, by - 8, wx + 5, by + 1], fill=INK)
+        d.ellipse([wx - 2, by - 5, wx + 2, by - 1], fill=(200, 200, 200))
+
+
+def sc_cars(d, x, y, w, h):
+    # A row of new cars on a dealer's line; the middle one is tagged
+    # with the recall notice.
+    _scene_bg(d, x, y, w, h, (226, 222, 204))
+    by = y + h - 4
+    d.line([x + 4, by, x + w - 4, by], fill=GRAY, width=2)
+    _car(d, x + 42, by, (90, 130, 190))
+    _car(d, x + 118, by, (178, 32, 40))
+    _car(d, x + 194, by, (90, 130, 190))
+    d.polygon([(x + 118, y + 2), (x + 126, y + 10), (x + 110, y + 10)],
+              fill=RED)
+    d.rectangle([x + 117, y + 4, x + 119, y + 7], fill=(255, 255, 255))
+    d.rectangle([x + 117, y + 8, x + 119, y + 9], fill=(255, 255, 255))
+
+
+def sc_factory(d, x, y, w, h):
+    # A services-sector factory: block, two chimneys, rising output
+    # bars and a gauge needle past the 50 line.
+    _scene_bg(d, x, y, w, h, (232, 226, 208))
+    by = y + h - 3
+    d.rectangle([x + 12, by - 16, x + 92, by], fill=(120, 130, 150))
+    for cx0 in (x + 22, x + 62):
+        d.rectangle([cx0, by - 27, cx0 + 9, by - 16], fill=(90, 98, 116))
+        d.ellipse([cx0 - 2, by - 33, cx0 + 11, by - 27],
+                  fill=(205, 205, 205))
+    for i in range(4):
+        d.rectangle([x + 20 + i * 18, by - 11, x + 30 + i * 18, by - 5],
+                    fill=(250, 248, 240))
+    for i, hf in enumerate((0.3, 0.5, 0.75, 1.0)):
+        bx = x + 116 + i * 16
+        col = (60, 150, 80) if i == 3 else (90, 130, 190)
+        d.rectangle([bx, by - hf * (h - 10), bx + 11, by], fill=col)
+    gx, gy = x + 205, by - 4  # the gauge
+    d.pieslice([gx - 16, gy - 16, gx + 16, gy + 16], start=180, end=360,
+               outline=INK, width=2)
+    d.line([gx, gy, gx + 10, gy - 11], fill=RED, width=2)
+    d.ellipse([gx - 2, gy - 2, gx + 2, gy + 2], fill=INK)
+
+
+def sc_bitcoin(d, x, y, w, h):
+    # A big coin on the left; on the right its price line falls off
+    # a cliff.
+    _scene_bg(d, x, y, w, h, (240, 230, 198))
+    cx, cy, r = x + 30, y + h // 2, 14
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(247, 147, 26),
+              outline=(190, 105, 10), width=2)
+    bf = F(SERIF_B, 19)
+    d.text((cx, cy), "B", font=bf, fill=(255, 255, 255), anchor="mm")
+    d.line([cx - 3, cy - r, cx - 3, cy + r], fill=(255, 255, 255),
+           width=2)
+    pts = [(x + 62, y + 8), (x + 96, y + 6), (x + 128, y + 10),
+           (x + 156, y + 9), (x + 182, y + 20), (x + w - 14, y + h - 5)]
+    d.line(pts, fill=RED, width=3, joint="curve")
+    ex, ey = pts[-1]
+    d.polygon([(ex, ey), (ex - 10, ey - 3), (ex - 4, ey - 11)], fill=RED)
+    d.line([x + 62, y + h - 4, x + w - 8, y + h - 4], fill=GRAY, width=1)
+
+
+def sc_stadium(d, x, y, w, h):
+    # Floodlit stadium at night: stand arc, light pylons, green pitch
+    # and a ball on the centre spot.
+    _scene_bg(d, x, y, w, h, (30, 40, 66))
+    d.pieslice([x + 30, y - 6, x + w - 30, y + 44], start=0, end=180,
+               fill=(70, 84, 110))
+    for i in range(9):
+        px = x + 48 + i * 17
+        d.rectangle([px, y + 12, px + 9, y + 19], fill=(150, 170, 200))
+    for px in (x + 18, x + w - 24):
+        d.line([px, y + 20, px, y + 3], fill=(200, 200, 200), width=2)
+        for lx in (-5, 0, 5):
+            d.ellipse([px + lx - 2, y + 1, px + lx + 2, y + 5],
+                      fill=(255, 240, 180))
+    d.rectangle([x, y + h - 13, x + w, y + h], fill=(52, 140, 70))
+    d.line([x, y + h - 13, x + w, y + h - 13], fill=(255, 255, 255),
+           width=1)
+    cx = x + w // 2
+    d.ellipse([cx - 9, y + h - 12, cx + 9, y + h - 2],
+              outline=(255, 255, 255), width=1)
+    d.ellipse([cx - 3, y + h - 10, cx + 3, y + h - 4],
+              fill=(255, 255, 255))
+
+
 GRID_SCENE = {"bars": sc_jobless, "tents": sc_tents2, "train": sc_train2,
               "space": sc_space2, "chartline": sc_sensex, "pill": sc_pill2,
-              "boxing": sc_boxing, "fish": sc_fish}
+              "boxing": sc_boxing, "fish": sc_fish, "cars": sc_cars,
+              "factory": sc_factory, "bitcoin": sc_bitcoin,
+              "stadium": sc_stadium, "flood": art_flood2,
+              "oil": art_oil2}
 
 
 # ---------------------------------------------------------------- page
@@ -436,13 +652,21 @@ def main():
     regions = {}
     for c in C.CARDS:
         regions[c["region"]] = regions.get(c["region"], 0) + 1
-    for r, _f, _c, _b, _s in C.ALSO:
+    for _n, r, _f, _c, _b, _s in C.ALSO:
         regions[r] = regions.get(r, 0) + 1
-    fields = {c["field"] for c in C.CARDS} | {f for _r, f, _c, _b, _s
+    fields = {c["field"] for c in C.CARDS} | {f for _n, _r, f, _c, _b, _s
                                               in C.ALSO}
-    sources = [s.strip() for s in
-               C.SOURCE_LIST.replace("Sources:", "").split("\u2014")[0]
-               .split("\u00b7") if s.strip()]
+    src_names = set()
+    for c in C.CARDS:
+        head = c["source"].split("\u00b7")[0]
+        for part in head.replace(" via ", "\u00b7").split("\u00b7"):
+            if part.strip():
+                src_names.add(part.strip())
+    for _n, _r, _f, _c, _b, s in C.ALSO:
+        for part in s.split("/"):
+            if part.strip():
+                src_names.add(part.strip())
+    sources = sorted(src_names)
 
     # masthead: title left, computed counts right (winner pattern); the
     # cutoff label is the fixed hour of the last event on the page.
@@ -465,7 +689,7 @@ def main():
     d.text((W / 2, 99), C.DECK, font=f, fill=DARKRED, anchor="ma")
 
     # six-number strip, each number superscripted with its card number
-    y0, y1 = 116, 168
+    y0, y1 = 116, 166
     bw = (W - 2 * M - 5 * 6) / 6
     for i, (num, label, card_no) in enumerate(C.STRIP):
         x = M + i * (bw + 6)
@@ -474,186 +698,133 @@ def main():
         d.text((x + 8, y0 + 4), num, font=fn, fill=RED)
         d.text((x + 10 + tw(d, num, fn), y0 + 3), str(card_no),
                font=F(SANS_B, 11), fill=NAVY)
-        block(d, x + 8, y0 + 33, label, F(SANS_B, 9), bw - 14, 9.5,
+        block(d, x + 8, y0 + 32, label, F(SANS_B, 10), bw - 14, 10.5,
               fill=INK, max_lines=2)
 
     # the day in UTC: one line, six verified slots, ascending
-    y0, y1 = 174, 192
+    y0, y1 = 172, 192
     d.rectangle([M, y0, W - M, y1], fill=LIGHT)
-    d.text((M + 8, y0 + 4), "THE DAY IN UTC", font=F(SANS_B, 9.5), fill=RED)
-    x = M + 118
-    slot_b = F(SANS_B, 10)
-    slot_f = F(SANS, 9.5)
+    d.text((M + 8, y0 + 4), "THE DAY IN UTC", font=F(SANS_B, 10), fill=RED)
+    x = M + 122
+    slot_b = F(SANS_B, 10.5)
+    slot_f = F(SANS, 10.5)
     for hh, txt in C.UTC_SLOTS:
         d.text((x, y0 + 4), hh, font=slot_b, fill=NAVY)
         x += tw(d, hh, slot_b) + 4
         d.text((x, y0 + 4), txt, font=slot_f, fill=INK)
         x += tw(d, txt, slot_f) + 16
 
-    # HERO: card 1 alone, scene left, text right
-    c = C.CARDS[0]
-    y0, hh = 198, 174
-    d.rectangle([M, y0, W - M, y0 + hh], fill=CARD_BG, outline=INK, width=1)
-    d.rectangle([M, y0, M + 6, y0 + hh], fill=RED)
-    art_hero_mall(d, M + 12, y0 + 5, 498, hh - 10)
-    tx = M + 524
-    tw_ = W - M - 10 - tx
-    kick = f"{c['n']} \u00b7 {c['kicker']} \u2014 {c['field'].upper()}"
-    d.text((tx, y0 + 8), kick, font=F(SANS_B, 11), fill=RED)
-    d.text((W - M - 10, y0 + 9), c["source"], font=F(SANS, 9), fill=GRAY,
-           anchor="ra")
-    block(d, tx, y0 + 24, c["headline"],
-          fit(d, c["headline"], SERIF_B, 29, tw_), tw_, 30, max_lines=2)
-    d.rectangle([tx, y0 + 90, tx + tw_, y0 + 113], fill=NAVY)
-    fb = fit(d, c["banner"], SANS_B, 16, tw_ - 16)
-    d.text((tx + 8, y0 + 94), c["banner"], font=fb, fill=(255, 255, 255))
-    block(d, tx, y0 + 119, c["body"], F(SANS, 11), tw_, 13.5, max_lines=3)
-    d.text((tx, y0 + 161), "WHY IT MATTERS: " + c["why"],
-           font=F(SANS_B, 9.5), fill=DARKRED)
-
-    # SUPPORT cards: cards 2-4, scene on top, banner chip on the scene
-    y0, sh = 378, 132
-    sw = (W - 2 * M - 12) / 3
-    for i, c in enumerate(C.CARDS[1:4]):
-        x = M + i * (sw + 6)
-        d.rectangle([x, y0, x + sw, y0 + sh], fill=CARD_BG, outline=INK,
+    # HERO ROW: three big pictured cards across (Kyiv, Climate, Rajya
+    # Sabha) -- scene, kicker, big bold-sans headline, a data band,
+    # then the body. Kyiv's band is the navy casualty bar; the other
+    # two carry a light band with their key figures spelled out.
+    y0, hh = 198, 208
+    hw = (W - 2 * M - 2 * 6) / 3
+    for i, c in enumerate(C.CARDS[0:3]):
+        x = M + i * (hw + 6)
+        d.rectangle([x, y0, x + hw, y0 + hh], fill=CARD_BG, outline=INK,
                     width=1)
-        SUPPORT_ART[c["art"]](d, x + 5, y0 + 4, sw - 10, 46)
-        chip_f2 = F(SANS_B, 10)
-        bw2 = tw(d, c["banner"], chip_f2) + 10
-        d.rectangle([x + sw - 6 - bw2, y0 + 6, x + sw - 6, y0 + 21],
-                    fill=RED)
-        d.text((x + sw - 6 - bw2 / 2, y0 + 13.5), c["banner"],
-               font=chip_f2, fill=(255, 255, 255), anchor="mm")
-        cred_f = F(SANS, 7.5)
-        swd = tw(d, c["source"], cred_f) + 6
-        d.rectangle([x + 5, y0 + 38, x + 5 + swd, y0 + 50], fill=NAVY)
-        d.text((x + 8, y0 + 40), c["source"], font=cred_f,
-               fill=(255, 255, 255))
+        if i == 0:
+            d.rectangle([x, y0, x + hw, y0 + 5], fill=RED)
+        HERO_ART[c["art"]](d, x + 5, y0 + 5, hw - 10, 78)
+        if c["n"] != 1:  # Kyiv's banner lives in its navy band below
+            banner_chip(d, x + hw - 6, y0 + 7, c["banner"])
+        source_chip(d, x + 5, y0 + 71, c["source"])
         kick = f"{c['n']} \u00b7 {c['kicker']} \u2014 {c['field'].upper()}"
-        d.text((x + 7, y0 + 56), kick, font=F(SANS_B, 9.5), fill=RED)
-        block(d, x + 7, y0 + 67, c["headline"],
-              fit(d, c["headline"], SERIF_B, 19, sw - 14), sw - 14, 19.5,
+        d.text((x + 7, y0 + 90), kick, font=F(SANS_B, 10.5), fill=RED)
+        block(d, x + 7, y0 + 102, c["headline"],
+              fit(d, c["headline"], SANS_B, 22, hw - 14), hw - 14, 23,
               max_lines=2)
-        block(d, x + 7, y0 + 107, c["body"], F(SANS, 9.5), sw - 14, 10.5,
-              max_lines=2)
+        if c["n"] == 1:
+            d.rectangle([x + 7, y0 + 152, x + hw - 7, y0 + 173], fill=NAVY)
+            d.text((x + 14, y0 + 156), c["banner"], font=F(SANS_B, 14),
+                   fill=(255, 255, 255))
+            d.text((x + hw - 14, y0 + 156), "26 INJURED",
+                   font=F(SANS_B, 14), fill=(255, 255, 255),
+                   anchor="ra")
+            bf = fit(d, c["body"], SANS, 10.5, hw - 14)
+            d.text((x + 7, y0 + 178), c["body"], font=bf, fill=INK)
+            d.text((x + 7, y0 + 192), "WHY IT MATTERS: " + c["why"],
+                   font=F(SANS_B, 9.5), fill=DARKRED)
+        else:
+            d.rectangle([x + 7, y0 + 152, x + hw - 7, y0 + 173], fill=LIGHT)
+            bf2 = fit(d, c["band"], SANS_B, 11.5, hw - 24)
+            d.text((x + hw / 2, y0 + 156), c["band"], font=bf2, fill=INK,
+                   anchor="ma")
+            block(d, x + 7, y0 + 178, c["body"], F(SANS, 10.5), hw - 14,
+                  12, max_lines=2)
 
-    # grid cards: 4 across, 2 rows, scene-led, eight regions
-    y0 = 516
+    # grid cards: 4 across, 3 rows, scene-led
+    y0 = 412
     gw = (W - 2 * M - 3 * 6) / 4
-    gh = 108
-    for i, c in enumerate(C.CARDS[4:12]):
+    gh = 122
+    for i, c in enumerate(C.CARDS[3:15]):
         row, col = divmod(i, 4)
         x = M + col * (gw + 6)
         y = y0 + row * (gh + 6)
         d.rectangle([x, y, x + gw, y + gh], fill=CARD_BG, outline=INK,
                     width=1)
-        GRID_SCENE[c["art"]](d, x + 4, y + 3, gw - 8, 38)
-        chip_f2 = F(SANS_B, 10)
-        bw2 = tw(d, c["banner"], chip_f2) + 10
-        d.rectangle([x + gw - 6 - bw2, y + 5, x + gw - 6, y + 20], fill=RED)
-        d.text((x + gw - 6 - bw2 / 2, y + 12.5), c["banner"], font=chip_f2,
-               fill=(255, 255, 255), anchor="mm")
-        cred_f = F(SANS, 7.5)
-        swd = tw(d, c["source"], cred_f) + 6
-        d.rectangle([x + 4, y + 29, x + 4 + swd, y + 41], fill=NAVY)
-        d.text((x + 7, y + 31), c["source"], font=cred_f,
-               fill=(255, 255, 255))
+        GRID_SCENE[c["art"]](d, x + 4, y + 3, gw - 8, 42)
+        banner_chip(d, x + gw - 6, y + 5, c["banner"])
+        source_chip(d, x + 4, y + 30, c["source"])
         kick = f"{c['n']} \u00b7 {c['kicker']} \u2014 {c['field'].upper()}"
-        d.text((x + 6, y + 47), kick, font=F(SANS_B, 9), fill=RED)
-        block(d, x + 6, y + 57, c["headline"],
-              fit(d, c["headline"], SERIF_B, 16, gw - 12), gw - 12, 16.5,
+        d.text((x + 6, y + 50), kick, font=F(SANS_B, 10), fill=RED)
+        block(d, x + 6, y + 61, c["headline"],
+              fit(d, c["headline"], SANS_B, 17, gw - 12), gw - 12, 18,
               max_lines=2)
-        block(d, x + 6, y + 88, c["body"], F(SANS, 9.2), gw - 12, 9.6,
-              max_lines=2)
+        bf = fit(d, c["body"], SANS, 10, gw - 12, min_size=9)
+        d.text((x + 6, y + 102), c["body"], font=bf, fill=INK)
 
-    # not-yet strip
-    y0 = 744
-    d.rectangle([M, y0, W - M, y0 + 15], fill=NAVY)
-    f = fit(d, C.NOT_YET_LINE, SANS_B, 9.5, W - 2 * M - 16)
-    d.text((W / 2, y0 + 7.5), C.NOT_YET_LINE, font=f, fill=(255, 255, 255),
-           anchor="mm")
-
-    # bottom: ALSO table (2 columns) + map panel
-    y0 = 765
+    # ALSO: seventeen numbered lines at the winning pages' type size
+    y0 = 796
     d.text((M, y0), "ALSO TODAY", font=F(SERIF_B, 13), fill=INK)
-    note = "every line Thursday 3 Dec unless a day is named in it"
-    d.text((672 - tw(d, note, F(SANS, 8.5)), y0 + 3), note,
-           font=F(SANS, 8.5), fill=GRAY)
-    d.line([M, y0 + 16, 672, y0 + 16], fill=INK, width=2)
-    tag_f = F(SANS_B, 9.5)
-    src_f = F(SANS, 7.5)
-    colw2 = (672 - M - 10) / 2
+    note = ("OFFICIAL = primary document \u00b7 CONFIRMED = two or more "
+            "wires \u00b7 REPORTED = one wire \u00b7 CLAIM = unverified")
+    nf = F(SANS, 8.5)
+    d.text((W - M - tw(d, note, nf), y0 + 3), note, font=nf, fill=GRAY)
+    d.line([M, y0 + 16, W - M, y0 + 16], fill=INK, width=2)
+    num_f = F(SANS_B, 11)
+    city_f = F(SANS_B, 10.5)
+    src_f = F(SANS, 8.5)
+    colw2 = (W - 2 * M - 12) / 2
     half = (len(C.ALSO) + 1) // 2
     for ci, rows in enumerate((C.ALSO[:half], C.ALSO[half:])):
-        x = M + ci * (colw2 + 10)
-        yy = y0 + 21
-        for _r, _f2, city, brief, src in rows:
-            d.text((x, yy), city, font=tag_f, fill=RED)
+        x = M + ci * (colw2 + 12)
+        yy = y0 + 22
+        for num, _r, _f2, city, brief, src in rows:
+            d.text((x, yy), str(num), font=num_f, fill=NAVY)
+            d.text((x + 24, yy), city, font=city_f, fill=RED)
             sw2 = tw(d, src, src_f)
-            bf = fit(d, brief, SANS, 9.5, colw2 - 82 - sw2 - 8)
-            d.text((x + 82, yy), brief, font=bf, fill=INK)
-            d.text((x + colw2 - sw2, yy), src, font=src_f, fill=GRAY)
-            yy += 9.8
+            bf = fit(d, brief, SANS, 11, colw2 - 140 - sw2 - 8,
+                     min_size=9.5)
+            d.text((x + 140, yy), brief, font=bf, fill=INK)
+            d.text((x + colw2 - sw2, yy + 1), src, font=src_f, fill=GRAY)
+            yy += 12.6
 
-    # map panel
-    bx = 684
-    d.text((bx, y0), "WHERE IT HAPPENED \u2014 12 CARD STORIES, NUMBERED",
-           font=F(SANS_B, 9.5), fill=INK)
-    my0, my1 = y0 + 16, y0 + 146
-    d.rectangle([bx, my0, W - M, my1], fill=(206, 216, 188))
-    blobs = [  # schematic continents: (cx, cy, rx, ry) in percent of panel
-        (16, 34, 13, 30), (27, 78, 5, 20), (47, 26, 7, 22), (52, 62, 6, 26),
-        (68, 36, 16, 30), (86, 80, 6, 18),
-    ]
-    for cx, cy, rx, ry in blobs:
-        px = bx + cx / 100 * (W - M - bx)
-        py = my0 + cy / 100 * (my1 - my0)
-        d.ellipse([px - rx / 100 * (W - M - bx) / 2,
-                   py - ry / 100 * (my1 - my0) / 2,
-                   px + rx / 100 * (W - M - bx) / 2,
-                   py + ry / 100 * (my1 - my0) / 2], fill=(168, 186, 148))
-    for c in C.CARDS:
-        if c["pin"] is None:
-            continue
-        px = bx + c["pin"][0] / 100 * (W - M - bx)
-        py = my0 + c["pin"][1] / 100 * (my1 - my0)
-        d.ellipse([px - 8, py - 8, px + 8, py + 8], fill=RED,
-                  outline=(255, 255, 255))
-        d.text((px, py), str(c["n"]), font=F(SANS_B, 9), fill=(255, 255, 255),
-               anchor="mm")
-    block(d, bx, my1 + 5, C.PIN_NOTE, F(SANS, 8.5), W - M - bx, 9.8,
-          fill=GRAY, max_lines=2)
-
-    # DATE CHECK strip: title flows into the fragment lines
-    y0 = 941
-    d.rectangle([M, y0, W - M, y0 + 42], outline=RED, width=2)
+    # DATE CHECK box: title flows into the fragment lines, NOT YET last
+    y0 = 940
+    d.rectangle([M, y0, W - M, y0 + 50], outline=RED, width=2)
     title = "DATE CHECK \u2014 LEFT OUT, NOT 3 DECEMBER: "
-    tf = F(SANS_B, 9.5)
-    d.text((M + 8, y0 + 4), title, font=tf, fill=RED)
+    tf = F(SANS_B, 10.5)
+    d.text((M + 8, y0 + 5), title, font=tf, fill=RED)
     frag = " \u00b7 ".join(C.DATE_CHECK)
     fx = M + 8 + tw(d, title, tf)
-    ff = F(SANS, 9)
+    ff = F(SANS, 10.5)
     first_w = W - M - 8 - fx
     head = wrap(d, frag, ff, first_w)
     if head:
-        d.text((fx, y0 + 4), head[0], font=ff, fill=INK)
+        d.text((fx, y0 + 5), head[0], font=ff, fill=INK)
         rest = frag[len(head[0]):].lstrip(" \u00b7")
-        yy = y0 + 4 + 9.8
-        for ln in wrap(d, rest, ff, W - 2 * M - 16)[:3]:
+        yy = y0 + 5 + 11.5
+        for ln in wrap(d, rest, ff, W - 2 * M - 16)[:2]:
             d.text((M + 8, yy), ln, font=ff, fill=INK)
-            yy += 9.8
+            yy += 11.5
+    nf2 = fit(d, C.NOT_YET_LINE, SANS_B, 10, W - 2 * M - 16)
+    d.text((M + 8, y0 + 39), C.NOT_YET_LINE, font=nf2, fill=NAVY)
 
-    # footer
-    y = 987
-    f = fit(d, C.HOW_SURE, SANS_B, 9.5, W - 2 * M)
-    d.text((W / 2, y), C.HOW_SURE, font=f, fill=INK, anchor="ma")
-    y += 10.5
+    # footer: the page's date rule, one line
     f = fit(d, C.DATE_RULE, SERIF_I, 9.5, W - 2 * M)
-    d.text((W / 2, y), C.DATE_RULE, font=f, fill=INK, anchor="ma")
-    y += 10.5
-    block(d, M, y, C.SOURCE_LIST, F(SANS, 7.4), W - 2 * M, 8.2, fill=GRAY,
-          max_lines=2)
+    d.text((W / 2, 998), C.DATE_RULE, font=f, fill=GRAY, anchor="ma")
 
     out = HERE / "entry.png"
     img.save(out)
